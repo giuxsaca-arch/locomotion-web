@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<title>Locomotion</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10161c; color: #eef3f7;
+    font: 16px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; background: #10161c; }
+  #sheet { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(10, 15, 20, .72); overflow: auto; }
+  #sheet.off { display: none; }
+  .card { width: min(720px, 100%); max-height: 100%; overflow: auto; background: #18212a; border-radius: 14px; padding: 20px 22px; }
+  h1 { margin: 0 0 12px; font-size: 22px; font-weight: 650; }
+  h2 { margin: 18px 0 8px; font-size: 14px; font-weight: 600; color: #9fb2c1; }
+  button { font: inherit; color: inherit; border: 0; border-radius: 9px; background: #26333f; padding: 10px 12px; cursor: pointer; }
+  button:active, button:hover { background: #33454f; }
+  button:focus-visible { outline: 2px solid #f0a84a; }
+  #play { width: 100%; background: #e8953a; color: #1a1206; font-weight: 650; padding: 14px; }
+  #play[disabled] { background: #2b3844; color: #9fb2c1; cursor: default; }
+  #bar { height: 4px; background: #2b3844; border-radius: 2px; overflow: hidden; margin: 10px 0 0; }
+  #bar i { display: block; height: 100%; width: 0; background: #e8953a; }
+  .places { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
+  dt { color: #f0c48b; white-space: nowrap; }
+  dd { margin: 0; }
+  #meter { position: fixed; left: 50%; transform: translateX(-50%); top: max(8px, env(safe-area-inset-top));
+    font: 13px/1 ui-monospace, Consolas, monospace; background: rgba(10, 15, 20, .55); padding: 6px 8px; border-radius: 6px; pointer-events: none; }
+  .corner { position: fixed; top: max(8px, env(safe-area-inset-top)); background: rgba(24, 33, 42, .6); }
+  #menu { right: max(10px, env(safe-area-inset-right)); }
+  #full { right: calc(max(10px, env(safe-area-inset-right)) + 82px); }
+  #trouble { color: #ffb4a4; font-size: 14px; margin: 10px 0 0; white-space: pre-wrap; }
+  body.touch .keys, body:not(.touch) .fingers, body.pad .keys, body.pad .fingers, body:not(.pad) .pads { display: none; }
+  .hint { margin: 10px 0 0; font-size: 14px; color: #9fb2c1; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="-1"></canvas>
+<div id="meter" hidden></div>
+<button id="full" class="corner" hidden>Schermo</button>
+<button id="menu" class="corner" hidden>Menu</button>
+<div id="sheet">
+  <div class="card">
+    <h1>Locomotion</h1>
+    <button id="play" disabled>Caricamento&hellip;</button>
+    <div id="bar"><i></i></div>
+    <p id="trouble" hidden></p>
+    <h2>Dove andare</h2>
+    <div class="places" id="places"></div>
+    <h2>Personaggi</h2>
+    <div class="places" id="cast">
+      <button id="friend" disabled>Compagno: acceso</button>
+      <button id="foes" disabled>Nemici: accesi</button>
+    </div>
+    <h2>Comandi</h2>
+    <dl class="keys">
+      <dt>WASD, mouse</dt><dd>muoversi, guardare</dd>
+      <dt>Shift</dt><dd>scatto; in acqua si nuota pi&ugrave; in fretta</dd>
+      <dt>Spazio</dt><dd>salto, salita, slancio; di corsa verso l'acqua da in alto, tuffo di testa; sott'acqua risale</dd>
+      <dt>C</dt><dd>accovacciarsi, scivolare, lasciare la presa; in acqua, tenuto, scende</dd>
+      <dt>E</dt><dd>prendere la corda, raccogliere, premere, aprire</dd>
+      <dt>1, 2</dt><dd>cammino o corsa; corpo verso lo sguardo o verso la marcia</dd>
+      <dt>Shift, col segno rosso sul nemico</dt><dd>schivata; al momento giusto, rotolata sulla schiena del bruto</dd>
+      <dt>F</dt><dd>soffocare alle spalle (anche cadendo dall'alto), tirare gi&ugrave; dal ciglio, liberarsi da una presa</dd>
+      <dt>Tasto destro, sinistro</dt><dd>mirare e lanciare mattoni e pietre; con la fionda si mira in prima persona</dd>
+      <dt>Q</dt><dd>mattone, pietra o fionda</dd>
+      <dt>Accanto a un veicolo: E</dt><dd>salire; la prima volta la portiera &egrave; bloccata, si tira con tanti colpi di F</dd>
+      <dt>Al volante: WASD, Spazio</dt><dd>gas, freno e retromarcia, sterzo; freno a mano</dd>
+      <dt>Al volante: E</dt><dd>scendere, in corsa buttarsi; tenuto, si sceglie l'uscita col mouse</dd>
+      <dt>Esc</dt><dd>questo menu</dd>
+    </dl>
+    <dl class="pads" id="pads"></dl>
+    <dl class="fingers">
+      <dt>Pollice sinistro</dt><dd>levetta: poco spinta si cammina, oltre il bordo &egrave; lo scatto</dd>
+      <dt>Dito a destra</dt><dd>trascinare per guardare</dd>
+      <dt>SALTA</dt><dd>salto, salita, slancio, tuffo; sott'acqua, tenuto, risale</dd>
+      <dt>GI&Ugrave;</dt><dd>accovacciarsi, scivolare, lasciare la presa; in acqua, tenuto, scende</dd>
+      <dt>USA</dt><dd>corda, oggetti, porte, veicoli. Cambia nome con quello che si pu&ograve; fare: AFFERRA alle spalle di un nemico, LIBERATI da una presa, TIRA la portiera bloccata (tanti colpi)</dd>
+      <dt>SCHIVA</dt><dd>compare quando un nemico sta per colpire</dd>
+      <dt>MIRA</dt><dd>un tocco mira, un altro smette; intanto LANCIA tira e CAMBIA passa fra mattone, pietra e fionda</dd>
+      <dt>Al volante</dt><dd>levetta per sterzare, GAS, FRENO (anche retromarcia), FRENO A MANO</dd>
+      <dt>ESCI</dt><dd>un tocco scende; tenuto e trascinato sceglie da dove: portiere, parabrezza, dietro</dd>
+    </dl>
+    <p class="hint" id="padhint">Con un joypad: collegarlo e premere un tasto qualsiasi.</p>
+  </div>
+</div>
+<script>
+  const byId = id => document.getElementById(id);
+  const canvas = byId("game"), sheet = byId("sheet"), play = byId("play"), meter = byId("meter"), trouble = byId("trouble");
+  const touch = matchMedia("(pointer: coarse)").matches;
+  document.body.classList.toggle("touch", touch);
+  document.addEventListener("contextmenu", event => event.preventDefault());
+  let game = null;
+
+  const names = ["Partenza", "Corda", "Parete con appigli", "Barre e appoggi", "Edera e tenda", "Piattaforme mobili", "Trampolino e piscina", "Pendio ripido", "Lotta e furtivit\u00e0", "Veicoli"];
+
+  // Compagno e nemici: accesi o spenti, ricordati fra una visita e l'altra.
+  const cast = { friend: ["Companion", "Compagno: acceso", "Compagno: spento"], foes: ["Enemies", "Nemici: accesi", "Nemici: spenti"] };
+  function setCast(id, on) {
+    const [message, yes, no] = cast[id];
+    byId(id).textContent = on ? yes : no;
+    byId(id).dataset.on = on ? "1" : "0";
+    try { localStorage.setItem("locomotion-" + id, on ? "1" : "0"); } catch (ignored) {}
+    if (game) game.SendMessage("WebDemo", message, on ? 1 : 0);
+  }
+  function storedCast(id) {
+    try { return localStorage.getItem("locomotion-" + id) !== "0"; } catch (ignored) { return true; }
+  }
+  Object.keys(cast).forEach(id => byId(id).onclick = () => setCast(id, byId(id).dataset.on === "0"));
+  names.forEach((name, index) => {
+    const button = document.createElement("button");
+    button.textContent = name;
+    button.disabled = true;
+    button.onclick = () => { game.SendMessage("WebDemo", "Go", index); resume(); };
+    byId("places").appendChild(button);
+  });
+
+  function resume() {
+    sheet.classList.add("off");
+    [meter, byId("menu"), byId("full")].forEach(item => item.hidden = false);
+    byId("full").hidden = !document.documentElement.requestFullscreen;
+    game.SendMessage("WebDemo", "Pause", 0);
+    canvas.focus();
+    if (!touch && canvas.requestPointerLock) {
+      const asked = canvas.requestPointerLock();
+      if (asked && asked.catch) asked.catch(() => {});
+    }
+  }
+
+  function pause() {
+    if (!game || !sheet.classList.contains("off")) return;
+    sheet.classList.remove("off");
+    play.textContent = "Continua";
+    if (padShown !== null) play.focus();
+    game.SendMessage("WebDemo", "Pause", 1);
+  }
+
+  play.onclick = resume;
+  byId("menu").onclick = pause;
+  byId("full").onclick = async () => {
+    try {
+      if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+      await document.documentElement.requestFullscreen();
+      await screen.orientation.lock("landscape");
+    } catch (ignored) {}
+  };
+  document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement && !touch) pause(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+
+  // Joypad. Il browser lo mostra solo dopo che si e' premuto un tasto; nel menu muove la scelta, in gioco lo legge Unity.
+  const padNames = {
+    xbox: { south: "A", east: "B", west: "X", north: "Y", lb: "LB", lt: "LT", rt: "RT", start: "Menu" },
+    sony: { south: "\u2715", east: "Cerchio", west: "Quadrato", north: "Triangolo", lb: "L1", lt: "L2", rt: "R2", start: "Options" },
+    nintendo: { south: "B", east: "A", west: "Y", north: "X", lb: "L", lt: "ZL", rt: "ZR", start: "+" }
+  };
+  function showPad(pad) {
+    const id = pad.id.toLowerCase();
+    const kind = /054c|dualsense|dualshock|playstation/.test(id) || /wireless controller/.test(id) && !/xbox/.test(id) ? "sony"
+      : /057e|pro controller|switch/.test(id) ? "nintendo" : "xbox";
+    const k = padNames[kind];
+    const rows = [
+      ["Levetta sinistra", "muoversi: poco inclinata si cammina"],
+      ["Levetta destra", "guardare"],
+      [k.rt + ", o clic della levetta sinistra", "scatto; col segno rosso sul nemico, schivata; in acqua si nuota pi\u00f9 in fretta"],
+      [k.south, "salto, salita, slancio, tuffo; sott'acqua, tenuto, risale"],
+      [k.east, "accovacciarsi, scivolare, lasciare la presa; in acqua, tenuto, scende"],
+      [k.north, "prendere la corda, raccogliere, premere, aprire, salire sui veicoli"],
+      [k.west, "soffocare alle spalle, tirare gi\u00f9 dal ciglio, liberarsi da una presa; portiera bloccata: tanti colpi"],
+      [k.lt + " e " + k.rt, "mirare e lanciare"],
+      ["Croce direzionale", "su: mattone, pietra o fionda; sinistra: cammino o corsa; destra: corpo verso lo sguardo o verso la marcia"],
+      ["Al volante: " + k.rt + ", " + k.lt, "gas; freno e retromarcia; " + k.south + " freno a mano"],
+      ["Al volante: " + k.north, "scendere, in corsa buttarsi"],
+      ["Al volante: " + k.lb + " tenuto", "scegliere l'uscita con la levetta destra, poi lasciare"],
+      [k.start, "questo menu; nel menu si sceglie con la croce e " + k.south]
+    ];
+    byId("pads").replaceChildren(...rows.flatMap(([key, what]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = key;
+      dd.textContent = what;
+      return [dt, dd];
+    }));
+    byId("padhint").hidden = true;
+    document.body.classList.add("pad");
+  }
+
+  let padShown = null, padHeld = {}, padOpened = false;
+  function readPad() {
+    const pad = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).find(one => one && one.connected && one.mapping === "standard");
+    if (!pad) {
+      if (padShown !== null) {
+        padShown = null;
+        padHeld = {};
+        document.body.classList.remove("pad");
+        byId("padhint").hidden = false;
+      }
+      return;
+    }
+    if (padShown !== pad.id) { padShown = pad.id; showPad(pad); }
+    const down = index => pad.buttons[index] && pad.buttons[index].pressed;
+    const now = { south: down(0), start: down(9), up: down(12) || pad.axes[1] < -0.6, down: down(13) || pad.axes[1] > 0.6,
+      left: down(14) || pad.axes[0] < -0.6, right: down(15) || pad.axes[0] > 0.6 };
+    const before = padHeld;
+    padHeld = now;
+    const open = !sheet.classList.contains("off");
+    if (!open) {
+      if (now.start && !before.start) { pause(); padOpened = true; }
+      return;
+    }
+    const went = ["up", "down", "left", "right"].find(way => now[way] && !before[way]);
+    if (went) moveFocus(went);
+    // Al rilascio, non alla pressione: lo stesso tasto in gioco e' il salto.
+    if (before.south && !now.south && document.activeElement && sheet.contains(document.activeElement) && !document.activeElement.disabled) document.activeElement.click();
+    else if (before.start && !now.start) {
+      // Il rilascio della pressione che ha aperto il menu non lo richiude.
+      if (!padOpened && !play.disabled) resume();
+      padOpened = false;
+    }
+  }
+
+  /** Il pulsante piu' vicino in quella direzione. */
+  function moveFocus(way) {
+    const all = Array.from(sheet.querySelectorAll("button:not([disabled])"));
+    const from = sheet.contains(document.activeElement) ? document.activeElement.getBoundingClientRect() : null;
+    if (!from) { if (!play.disabled) play.focus(); return; }
+    const middle = box => [box.left + box.width / 2, box.top + box.height / 2];
+    const [x, y] = middle(from), sideways = way === "left" || way === "right", sign = way === "left" || way === "up" ? -1 : 1;
+    let best = null, least = Infinity;
+    for (const one of all) {
+      const [u, v] = middle(one.getBoundingClientRect());
+      const along = sign * (sideways ? u - x : v - y), across = Math.abs(sideways ? v - y : u - x);
+      if (along < 4 || sideways && across > 8) continue;
+      const cost = sideways ? along : 4 * along + across;
+      if (cost < least) { least = cost; best = one; }
+    }
+    if (best) { best.focus(); best.scrollIntoView({ block: "nearest" }); }
+  }
+
+  // Fotogrammi mostrati davvero dal browser, e il piu' lento dell'ultimo secondo.
+  let since = performance.now(), before = since, count = 0, worst = 0;
+  function tick(now) {
+    count++;
+    worst = Math.max(worst, now - before);
+    before = now;
+    if (now - since >= 1000) {
+      meter.textContent = Math.round(count * 1000 / (now - since)) + " fps  max " + worst.toFixed(0) + " ms";
+      since = now; count = 0; worst = 0;
+    }
+    readPad();
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  function fail(message) {
+    trouble.hidden = false;
+    trouble.textContent = message;
+    play.textContent = "Non si avvia";
+  }
+
+  const config = {
+    dataUrl: "Build/ab60cd27670cddcc7e68eb9746ee92de.data.unityweb",
+    frameworkUrl: "Build/c3a1b79654fb89a3c71d1cea161c8ba4.framework.js.unityweb",
+    codeUrl: "Build/dbd5451e517099f56b22ab3906500a9c.wasm.unityweb",
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: "giuxs",
+    productName: "Locomotion",
+    productVersion: "0.1.0",
+    // Gli schermi dei telefoni hanno il triplo dei punti: disegnarli tutti costa nove volte tanto.
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 1.25),
+    matchWebGLToCanvasSize: true,
+    showBanner: (message, type) => { if (type === "error") fail(message); }
+  };
+
+  const loader = document.createElement("script");
+  loader.src = "Build/73bf3552e031ffada61bde141ceb76f4.loader.js";
+  loader.onerror = () => fail("Un file della pagina non si carica. Ricaricare.");
+  loader.onload = () => createUnityInstance(canvas, config, progress => { byId("bar").firstElementChild.style.width = 100 * progress + "%"; })
+    .then(made => {
+      game = made;
+      window.game = made;
+      made.SendMessage("WebDemo", "Pause", 1);
+      byId("bar").hidden = true;
+      play.disabled = false;
+      play.textContent = "Gioca";
+      play.focus();
+      document.querySelectorAll("#places button, #cast button").forEach(button => button.disabled = false);
+      Object.keys(cast).forEach(id => setCast(id, storedCast(id)));
+    })
+    .catch(error => fail(String(error)));
+  document.body.appendChild(loader);
+</script>
+</body>
+</html>
